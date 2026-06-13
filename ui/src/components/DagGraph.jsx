@@ -1,7 +1,8 @@
-import { useMemo } from 'react'
+import { useEffect, useRef } from 'react'
 import {
   ReactFlow, Background, Controls, MiniMap,
-  ReactFlowProvider, Position, MarkerType,
+  ReactFlowProvider, Position, MarkerType, Handle,
+  useNodesState, useEdgesState,
 } from '@xyflow/react'
 import '@xyflow/react/dist/style.css'
 
@@ -46,6 +47,7 @@ function JobNode({ data }) {
       boxShadow: isRunning ? `0 0 14px ${color}66` : '0 2px 8px #0008',
       transition: 'box-shadow 0.4s, border-color 0.4s',
     }}>
+      <Handle type="target" position={Position.Left} style={{ background: color, border: 'none', width: 8, height: 8 }} />
       <div style={{ fontWeight: 700, color, fontFamily: 'monospace', fontSize: 10, marginBottom: 4, letterSpacing: 0.3 }}>
         {label}
       </div>
@@ -68,6 +70,7 @@ function JobNode({ data }) {
           animation: 'blink 1.2s ease-in-out infinite',
         }} />
       )}
+      <Handle type="source" position={Position.Right} style={{ background: color, border: 'none', width: 8, height: 8 }} />
     </div>
   )
 }
@@ -110,50 +113,67 @@ function layoutNodes(rawNodes, edges) {
 }
 
 function Flow({ dag, jobs }) {
-  const statusMap = useMemo(
-    () => Object.fromEntries(jobs.map(j => [j.job_id, j])),
-    [jobs]
-  )
+  const [nodes, setNodes, onNodesChange] = useNodesState([])
+  const [edges, setEdges, onEdgesChange] = useEdgesState([])
+  const knownNodeIds  = useRef(new Set())
+  const knownEdgeKeys = useRef(new Set())
 
-  const { nodes, edges } = useMemo(() => {
-    const positions = layoutNodes(dag.nodes, dag.edges)
+  // Only add NEW nodes/edges — never re-layout existing ones
+  useEffect(() => {
+    const newNodes = dag.nodes.filter(n => !knownNodeIds.current.has(n.id))
+    const newEdges = dag.edges.filter(e => !knownEdgeKeys.current.has(`${e.source}>${e.target}`))
+    if (!newNodes.length && !newEdges.length) return
 
-    const nodes = dag.nodes.map(n => {
-      const job = statusMap[n.id] || {}
-      return {
+    if (newNodes.length) {
+      const positions = layoutNodes(dag.nodes, dag.edges)
+      const nodesToAdd = newNodes.map(n => ({
         id: n.id,
         type: 'jobNode',
         position: positions[n.id] || { x: 0, y: 0 },
-        sourcePosition: Position.Right,
-        targetPosition: Position.Left,
-        data: {
-          label: n.id,
-          jobType: n.job_type,
-          queue: n.target_queue,
-          status: job.status || 'PENDING',
-          maxAttempts: n.max_attempts,
-        },
-      }
+        data: { label: n.id, jobType: n.job_type, queue: n.target_queue, status: 'PENDING', maxAttempts: n.max_attempts },
+      }))
+      setNodes(nds => [...nds, ...nodesToAdd])
+      newNodes.forEach(n => knownNodeIds.current.add(n.id))
+    }
+
+    if (newEdges.length) {
+      const edgesToAdd = newEdges.map(e => ({
+        id: `e_${e.source}_${e.target}`,
+        source: e.source,
+        target: e.target,
+        type: 'smoothstep',
+        style: { stroke: '#4a5568', strokeWidth: 2 },
+        markerEnd: { type: MarkerType.ArrowClosed, color: '#4a5568', width: 14, height: 14 },
+      }))
+      setEdges(eds => [...eds, ...edgesToAdd])
+      newEdges.forEach(e => knownEdgeKeys.current.add(`${e.source}>${e.target}`))
+    }
+  }, [dag])
+
+  // Only update nodes whose status actually changed
+  useEffect(() => {
+    const statusMap = Object.fromEntries(jobs.map(j => [j.job_id, j]))
+    setNodes(nds => {
+      let anyChanged = false
+      const next = nds.map(n => {
+        const newStatus = statusMap[n.id]?.status || 'PENDING'
+        if (n.data.status === newStatus) return n
+        anyChanged = true
+        return { ...n, data: { ...n.data, status: newStatus } }
+      })
+      return anyChanged ? next : nds  // return same ref if nothing changed
     })
-
-    const edges = dag.edges.map((e, i) => ({
-      id: `e${i}`,
-      source: e.source,
-      target: e.target,
-      style: { stroke: '#2a3040', strokeWidth: 1.5 },
-      markerEnd: { type: MarkerType.ArrowClosed, color: '#2a3040', width: 12, height: 12 },
-    }))
-
-    return { nodes, edges }
-  }, [dag, statusMap])
+  }, [jobs])
 
   return (
     <ReactFlow
       nodes={nodes}
       edges={edges}
+      onNodesChange={onNodesChange}
+      onEdgesChange={onEdgesChange}
       nodeTypes={nodeTypes}
       fitView
-      fitViewOptions={{ padding: 0.15 }}
+      fitViewOptions={{ padding: 0.2 }}
       style={{ background: '#0f1117', width: '100%', height: '100%' }}
       nodesDraggable
       nodesConnectable={false}

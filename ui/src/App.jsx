@@ -35,11 +35,17 @@ export default function App() {
   const [live, setLive]             = useState(true)
 
   useEffect(() => {
-    axios.get(`${API}/api/dag`).then(r => setDag(r.data))
-    axios.get(`${API}/api/runs`).then(r => {
+    const fetchDag = () => axios.get(`${API}/api/dag`).then(r => setDag(r.data)).catch(() => {})
+    const fetchRuns = () => axios.get(`${API}/api/runs`).then(r => {
       setRunDates(r.data)
-      if (r.data.length > 0) setSelected(r.data[0])
-    })
+      setSelected(s => s ?? r.data[0] ?? null)
+    }).catch(() => {})
+
+    fetchDag()
+    fetchRuns()
+
+    const id = setInterval(() => { fetchDag(); fetchRuns() }, 5000)
+    return () => clearInterval(id)
   }, [])
 
   useEffect(() => {
