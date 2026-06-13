@@ -1,0 +1,11 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(python3 -c ' *)",
+      "Bash(sqlite3 /Users/shravanmishra/RnD/enterprise_scheduler/orchestrator.db ' *)",
+      "Bash(sqlite3 /Users/shravanmishra/RnD/enterprise_scheduler/orchestrator.db \"SELECT job_id, status FROM daily_job_runs WHERE run_date='2026-06-14' ORDER BY status, job_id;\")",
+      "Bash(sqlite3 /Users/shravanmishra/RnD/enterprise_scheduler/orchestrator.db \"SELECT status, started_at, completed_at FROM daily_job_runs WHERE run_date='2026-06-14' AND job_id='JOB_17_SHELL_MONITOR';\")",
+      "Bash(sqlite3 /Users/shravanmishra/RnD/enterprise_scheduler/orchestrator.db \"SELECT job_id, retry_policy FROM job_definitions ORDER BY job_id;\")"
+    ]
+  }
+}

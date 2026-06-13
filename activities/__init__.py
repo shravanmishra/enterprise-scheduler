@@ -1,0 +1,41 @@
+from activities.infra import (
+    init_daily_execution_table,
+    get_runnable_jobs_snapshot,
+    update_job_status,
+    validate_calendar_day,
+)
+from activities.runners import (
+    act_sql_runner,
+    act_storedproc_runner,
+    act_exe_runner,
+    act_batch_runner,
+    act_shell_runner,
+    act_container_runner,
+    act_python_runner,
+    act_golang_runner,
+    act_sftp_runner,
+    act_filewatcher_runner,
+    act_email_runner,
+    internal_validate_payload,
+    internal_transform_data,
+)
+
+ALL_ACTIVITIES = [
+    init_daily_execution_table,
+    get_runnable_jobs_snapshot,
+    update_job_status,
+    validate_calendar_day,
+    act_sql_runner,
+    act_storedproc_runner,
+    act_exe_runner,
+    act_batch_runner,
+    act_shell_runner,
+    act_container_runner,
+    act_python_runner,
+    act_golang_runner,
+    act_sftp_runner,
+    act_filewatcher_runner,
+    act_email_runner,
+    internal_validate_payload,
+    internal_transform_data,
+]

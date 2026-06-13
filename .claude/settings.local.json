@@ -1,0 +1,47 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(sed 's/JSONB/TEXT/g; s/VARCHAR\\([0-9]*\\)/TEXT/g' schema.sql)",
+      "Bash(sqlite3 scheduler.db)",
+      "Bash(sqlite3 /Users/shravanmishra/RnD/enterprise_scheduler/enterprise_scheduler/scheduler.db \".tables\")",
+      "Bash(sqlite3 /Users/shravanmishra/RnD/enterprise_scheduler/enterprise_scheduler/scheduler.db \".schema\")",
+      "Bash(rm /Users/shravanmishra/RnD/enterprise_scheduler/enterprise_scheduler/schema_sqlite.sql)",
+      "Bash(/Users/shravanmishra/venv3.11/bin/pip install *)",
+      "Bash(python3.11 -m venv /Users/shravanmishra/venv3.11)",
+      "Bash(temporal server *)",
+      "Bash(brew list *)",
+      "Bash(echo \"PID: $!\")",
+      "Bash(nc -z localhost 7233)",
+      "Bash(/Users/shravanmishra/venv3.11/bin/python orch_engine.py)",
+      "Bash(echo \"Worker PID: $!\")",
+      "Bash(jobs -l)",
+      "Read(//tmp/**)",
+      "Bash(timeout 10 /Users/shravanmishra/venv3.11/bin/python -u orch_engine.py)",
+      "Bash(echo \"Exit: $?\")",
+      "Bash(gtimeout 10 /Users/shravanmishra/venv3.11/bin/python -u orch_engine.py)",
+      "Bash(/Users/shravanmishra/venv3.11/bin/python -u -c ' *)",
+      "Bash(pkill -f \"orch_engine.py\")",
+      "Bash(nohup /Users/shravanmishra/venv3.11/bin/python -u orch_engine.py)",
+      "Bash(nc -z localhost 8233)",
+      "Bash(kill 7118)",
+      "Bash(temporal workflow *)",
+      "Bash(python3 -c ' *)",
+      "Bash(pkill -f \"orch_engine.py\" 2>/dev/null; sleep 1 *)",
+      "Bash(sqlite3 /Users/shravanmishra/RnD/enterprise_scheduler/orchestrator.db \"SELECT job_id, payload FROM job_definitions WHERE job_type='SQL';\")",
+      "Bash(sqlite3 /Users/shravanmishra/RnD/enterprise_scheduler/orchestrator.db \"DELETE FROM job_definitions WHERE job_id NOT IN \\('JOB_01_SQL','JOB_02_FILE','JOB_03_EXE','JOB_04_BATCH','JOB_05_SHELL','JOB_06_CONTAINER','JOB_07_PYTHON','JOB_08_GOLANG','JOB_09_SFTP','JOB_10_EMAIL','JOB_11_SP','JOB_12_CHILD'\\); SELECT changes\\(\\) || ' stale rows removed';\")",
+      "Bash(sqlite3 /Users/shravanmishra/RnD/enterprise_scheduler/orchestrator.db \"DELETE FROM daily_job_runs;\")",
+      "Bash(sqlite3 /Users/shravanmishra/RnD/enterprise_scheduler/orchestrator.db \"SELECT job_id, status, started_at, completed_at FROM daily_job_runs WHERE run_date='2026-06-13' ORDER BY started_at;\")",
+      "Bash(/Users/shravanmishra/venv3.11/bin/python -c \"import worker; print\\('OK'\\)\")",
+      "Bash(pkill -f \"worker.py\")",
+      "Bash(nohup /Users/shravanmishra/venv3.11/bin/python -u worker.py)",
+      "Bash(sqlite3 /Users/shravanmishra/RnD/enterprise_scheduler/orchestrator.db \"SELECT job_id, status FROM daily_job_runs WHERE run_date='2026-06-13' ORDER BY started_at;\")",
+      "Bash(sqlite3 /Users/shravanmishra/RnD/enterprise_scheduler/orchestrator.db \"INSERT OR REPLACE INTO business_calendar VALUES \\('2026-06-14', 1\\);\")",
+      "Bash(/Users/shravanmishra/venv3.11/bin/python show_dag.py)",
+      "Bash(sqlite3 /Users/shravanmishra/RnD/enterprise_scheduler/orchestrator.db \"DELETE FROM job_dependencies WHERE job_id NOT IN \\(SELECT job_id FROM job_definitions\\) OR depends_on_job_id NOT IN \\(SELECT job_id FROM job_definitions\\);\")"
+    ],
+    "additionalDirectories": [
+      "/Users/shravanmishra/RnD/enterprise_scheduler/enterprise_scheduler",
+      "/private/tmp"
+    ]
+  }
+}
