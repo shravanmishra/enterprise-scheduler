@@ -30,11 +30,17 @@ def init_and_seed_sqlite():
     );
     """)
 
-    # Migrate existing DB: add retry_policy column if absent
+    # Migrate existing DB: add columns if absent
     cursor.execute("PRAGMA table_info(job_definitions);")
     columns = {row[1] for row in cursor.fetchall()}
     if "retry_policy" not in columns:
         cursor.execute("ALTER TABLE job_definitions ADD COLUMN retry_policy TEXT NOT NULL DEFAULT '{}';")
+
+    cursor.execute("PRAGMA table_info(daily_job_runs);")
+    run_cols = {row[1] for row in cursor.fetchall()}
+    if "output" not in run_cols:
+        cursor.execute("ALTER TABLE daily_job_runs ADD COLUMN output TEXT;")
+        print("Migrated daily_job_runs: added output column.")
 
     cursor.execute("""
     CREATE TABLE IF NOT EXISTS job_dependencies (

@@ -63,7 +63,7 @@ def get_status(run_date: str):
     cursor = conn.cursor()
     cursor.execute(
         """
-        SELECT djr.job_id, djr.status, djr.started_at, djr.completed_at, djr.error_message,
+        SELECT djr.job_id, djr.status, djr.started_at, djr.completed_at, djr.error_message, djr.output,
                jd.job_type, jd.target_queue, jd.retry_policy
         FROM daily_job_runs djr
         JOIN job_definitions jd ON djr.job_id = jd.job_id
@@ -81,6 +81,7 @@ def get_status(run_date: str):
             "started_at": row["started_at"],
             "completed_at": row["completed_at"],
             "error_message": row["error_message"],
+            "output": row["output"],
             "job_type": row["job_type"],
             "target_queue": row["target_queue"],
             "max_attempts": rp.get("max_attempts", 3),

@@ -5,72 +5,82 @@ import {
   useNodesState, useEdgesState,
 } from '@xyflow/react'
 import '@xyflow/react/dist/style.css'
+import { QUEUE_COLOR, QUEUE_SHORT } from '../theme'
 
-const STATUS_COLOR = {
-  SUCCESS: '#4ade80',
-  RUNNING: '#38bdf8',
-  FAILED:  '#f87171',
-  PENDING: '#475569',
-  SKIPPED: '#a8a29e',
-}
-const STATUS_BG = {
-  SUCCESS: '#052e16',
-  RUNNING: '#0c2340',
-  FAILED:  '#2d0a0a',
-  PENDING: '#131720',
-  SKIPPED: '#1c1917',
-}
-const QUEUE_COLOR = {
-  'infra-core-queue':        '#a78bfa',
-  'win-legacy-queue':        '#fb923c',
-  'linux-containers-queue':  '#34d399',
-  'network-io-queue':        '#f472b6',
-  'db-workers-queue':        '#fbbf24',
+function shortName(label) {
+  return label.replace(/^JOB_\d+_?/, '')
 }
 
 function JobNode({ data }) {
-  const { label, jobType, queue, status, maxAttempts } = data
-  const color = STATUS_COLOR[status] || '#475569'
-  const bg    = STATUS_BG[status]    || '#131720'
-  const qc    = QUEUE_COLOR[queue]   || '#64748b'
+  const { label, jobType, queue, status, theme: t } = data
+  const st  = t.status[status] || t.status.PENDING
+  const nbg = t.nodeBg[status]  || t.nodeBg.PENDING
+  const qc  = QUEUE_COLOR[queue] || t.textMuted
   const isRunning = status === 'RUNNING'
 
   return (
     <div style={{
-      background: bg,
-      border: `1.5px solid ${color}`,
-      borderRadius: 8,
-      padding: '8px 14px',
-      minWidth: 172,
-      fontSize: 11,
+      width: 205,
+      background: nbg,
+      borderRadius: 7,
+      border: `1px solid ${t.border}`,
+      borderLeft: `3px solid ${st.bar}`,
+      boxShadow: isRunning
+        ? `0 0 14px ${st.bar}38, 0 2px 8px #00000028`
+        : `0 1px 4px #00000018`,
+      transition: 'box-shadow 0.5s',
       position: 'relative',
-      boxShadow: isRunning ? `0 0 14px ${color}66` : '0 2px 8px #0008',
-      transition: 'box-shadow 0.4s, border-color 0.4s',
     }}>
-      <Handle type="target" position={Position.Left} style={{ background: color, border: 'none', width: 8, height: 8 }} />
-      <div style={{ fontWeight: 700, color, fontFamily: 'monospace', fontSize: 10, marginBottom: 4, letterSpacing: 0.3 }}>
-        {label}
-      </div>
-      <div style={{ display: 'flex', gap: 4, alignItems: 'center' }}>
-        <span style={{ background: '#0f1117', color: qc, padding: '1px 6px', borderRadius: 4, fontSize: 9, fontWeight: 700, border: `1px solid ${qc}44` }}>
-          {jobType}
-        </span>
-        <span style={{ background: '#0f1117', color: '#475569', padding: '1px 5px', borderRadius: 4, fontSize: 9, border: '1px solid #2a3040' }}>
-          ↻ {maxAttempts}
-        </span>
-        <span style={{ marginLeft: 'auto', fontSize: 9, fontWeight: 700, color }}>
-          {status}
-        </span>
-      </div>
-      {isRunning && (
+      <Handle type="target" position={Position.Left}
+        style={{ background: st.bar, border: `2px solid ${nbg}`, width: 9, height: 9, left: -6 }} />
+
+      <div style={{ padding: '9px 11px 8px' }}>
+        {/* Short job name */}
         <div style={{
-          position: 'absolute', top: 6, right: 8,
-          width: 6, height: 6, borderRadius: '50%',
-          background: '#38bdf8',
-          animation: 'blink 1.2s ease-in-out infinite',
-        }} />
-      )}
-      <Handle type="source" position={Position.Right} style={{ background: color, border: 'none', width: 8, height: 8 }} />
+          fontSize: 12, fontWeight: 700,
+          color: t.textPrimary,
+          fontFamily: 'ui-monospace, monospace',
+          whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
+          marginBottom: 6,
+          letterSpacing: '-0.2px',
+        }} title={label}>
+          {shortName(label)}
+        </div>
+
+        {/* Type + queue */}
+        <div style={{ display: 'flex', alignItems: 'center', gap: 5, marginBottom: 7, overflow: 'hidden' }}>
+          <span style={{
+            fontSize: 10, fontWeight: 600,
+            color: qc, background: `${qc}18`,
+            border: `1px solid ${qc}40`,
+            borderRadius: 3, padding: '1px 5px', flexShrink: 0,
+          }}>
+            {jobType}
+          </span>
+          <span style={{ fontSize: 10, color: t.textMuted, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+            {QUEUE_SHORT[queue] || queue}
+          </span>
+        </div>
+
+        {/* Status */}
+        <div style={{
+          display: 'flex', alignItems: 'center', gap: 5,
+          padding: '3px 7px', borderRadius: 4,
+          background: `${st.bar}12`,
+        }}>
+          <span style={{
+            width: 6, height: 6, borderRadius: '50%',
+            background: st.bar, flexShrink: 0,
+            ...(isRunning ? { animation: 'rfblink 1.2s ease-in-out infinite' } : {}),
+          }} />
+          <span style={{ fontSize: 10, fontWeight: 600, color: st.text, letterSpacing: 0.3 }}>
+            {status}
+          </span>
+        </div>
+      </div>
+
+      <Handle type="source" position={Position.Right}
+        style={{ background: st.bar, border: `2px solid ${nbg}`, width: 9, height: 9, right: -6 }} />
     </div>
   )
 }
@@ -100,7 +110,7 @@ function layoutNodes(rawNodes, edges) {
     cols[r] = rawNodes.filter(n => ranks[n.id] === r).map(n => n.id)
   }
 
-  const PX = 260, PY = 120
+  const PX = 265, PY = 88
   const positions = {}
   for (let r = 0; r <= maxRank; r++) {
     const items = cols[r] || []
@@ -112,13 +122,13 @@ function layoutNodes(rawNodes, edges) {
   return positions
 }
 
-function Flow({ dag, jobs }) {
+function Flow({ dag, jobs, theme: t }) {
   const [nodes, setNodes, onNodesChange] = useNodesState([])
   const [edges, setEdges, onEdgesChange] = useEdgesState([])
   const knownNodeIds  = useRef(new Set())
   const knownEdgeKeys = useRef(new Set())
 
-  // Only add NEW nodes/edges — never re-layout existing ones
+  // Add new structure nodes/edges only — never re-layout existing
   useEffect(() => {
     const newNodes = dag.nodes.filter(n => !knownNodeIds.current.has(n.id))
     const newEdges = dag.edges.filter(e => !knownEdgeKeys.current.has(`${e.source}>${e.target}`))
@@ -126,73 +136,81 @@ function Flow({ dag, jobs }) {
 
     if (newNodes.length) {
       const positions = layoutNodes(dag.nodes, dag.edges)
-      const nodesToAdd = newNodes.map(n => ({
-        id: n.id,
-        type: 'jobNode',
-        position: positions[n.id] || { x: 0, y: 0 },
-        data: { label: n.id, jobType: n.job_type, queue: n.target_queue, status: 'PENDING', maxAttempts: n.max_attempts },
-      }))
-      setNodes(nds => [...nds, ...nodesToAdd])
+      setNodes(nds => [
+        ...nds,
+        ...newNodes.map(n => ({
+          id: n.id, type: 'jobNode',
+          position: positions[n.id] || { x: 0, y: 0 },
+          data: { label: n.id, jobType: n.job_type, queue: n.target_queue, status: 'PENDING', theme: t },
+        })),
+      ])
       newNodes.forEach(n => knownNodeIds.current.add(n.id))
     }
 
     if (newEdges.length) {
-      const edgesToAdd = newEdges.map(e => ({
-        id: `e_${e.source}_${e.target}`,
-        source: e.source,
-        target: e.target,
-        type: 'smoothstep',
-        style: { stroke: '#4a5568', strokeWidth: 2 },
-        markerEnd: { type: MarkerType.ArrowClosed, color: '#4a5568', width: 14, height: 14 },
-      }))
-      setEdges(eds => [...eds, ...edgesToAdd])
+      setEdges(eds => [
+        ...eds,
+        ...newEdges.map(e => ({
+          id: `e_${e.source}_${e.target}`,
+          source: e.source, target: e.target,
+          type: 'smoothstep',
+          style: { stroke: t.border, strokeWidth: 1.5 },
+          markerEnd: { type: MarkerType.ArrowClosed, color: t.border, width: 12, height: 12 },
+        })),
+      ])
       newEdges.forEach(e => knownEdgeKeys.current.add(`${e.source}>${e.target}`))
     }
   }, [dag])
 
-  // Only update nodes whose status actually changed
+  // Update node data when status or theme changes
   useEffect(() => {
     const statusMap = Object.fromEntries(jobs.map(j => [j.job_id, j]))
     setNodes(nds => {
-      let anyChanged = false
+      let changed = false
       const next = nds.map(n => {
         const newStatus = statusMap[n.id]?.status || 'PENDING'
-        if (n.data.status === newStatus) return n
-        anyChanged = true
-        return { ...n, data: { ...n.data, status: newStatus } }
+        const sameStatus = n.data.status === newStatus
+        const sameTheme  = n.data.theme?.name === t.name
+        if (sameStatus && sameTheme) return n
+        changed = true
+        return { ...n, data: { ...n.data, status: newStatus, theme: t } }
       })
-      return anyChanged ? next : nds  // return same ref if nothing changed
+      return changed ? next : nds
     })
-  }, [jobs])
+  }, [jobs, t])
+
+  // Update edge colors when theme changes
+  useEffect(() => {
+    setEdges(eds => eds.map(e => ({
+      ...e,
+      style: { ...e.style, stroke: t.border },
+      markerEnd: { ...e.markerEnd, color: t.border },
+    })))
+  }, [t])
 
   return (
     <ReactFlow
-      nodes={nodes}
-      edges={edges}
-      onNodesChange={onNodesChange}
-      onEdgesChange={onEdgesChange}
+      nodes={nodes} edges={edges}
+      onNodesChange={onNodesChange} onEdgesChange={onEdgesChange}
       nodeTypes={nodeTypes}
-      fitView
-      fitViewOptions={{ padding: 0.2 }}
-      style={{ background: '#0f1117', width: '100%', height: '100%' }}
-      nodesDraggable
-      nodesConnectable={false}
-      elementsSelectable
+      fitView fitViewOptions={{ padding: 0.18 }}
+      style={{ background: t.rfBg, width: '100%', height: '100%' }}
+      nodesDraggable nodesConnectable={false} elementsSelectable
     >
-      <Background color="#1e2535" gap={24} size={1} />
-      <Controls style={{ background: '#161b27', border: '1px solid #2a3040', borderRadius: 6 }} />
+      <Background color={t.rfGridColor} gap={28} size={1} />
+      <Controls style={{ background: t.controlsBg, border: `1px solid ${t.controlsBorder}`, borderRadius: 6 }} />
       <MiniMap
-        nodeColor={n => STATUS_COLOR[n.data?.status] || '#475569'}
-        maskColor="#0f111788"
-        style={{ background: '#161b27', border: '1px solid #2a3040', borderRadius: 6 }}
+        nodeColor={n => t.status[n.data?.status]?.bar || t.textMuted}
+        maskColor={t.name === 'dark' ? '#0d111788' : '#f0f2f588'}
+        style={{ background: t.surface, border: `1px solid ${t.border}`, borderRadius: 6 }}
       />
     </ReactFlow>
   )
 }
 
-export default function DagGraph({ dag, jobs }) {
+export default function DagGraph({ dag, jobs, theme: t }) {
   if (!dag.nodes.length) return (
-    <div style={{ display:'flex', alignItems:'center', justifyContent:'center', height:'100%', color:'#334155', fontSize:13 }}>
+    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100%', color: t.textMuted, fontSize: 13 }}>
       Waiting for DAG data…
     </div>
   )
@@ -200,12 +218,13 @@ export default function DagGraph({ dag, jobs }) {
   return (
     <>
       <style>{`
-        @keyframes blink { 0%,100%{opacity:1;transform:scale(1)} 50%{opacity:0.2;transform:scale(0.7)} }
-        .react-flow__controls-button { background:#161b27!important; border-color:#2a3040!important; color:#94a3b8!important; }
-        .react-flow__controls-button:hover { background:#1e2535!important; }
+        @keyframes rfblink { 0%,100%{opacity:1;transform:scale(1)} 50%{opacity:0.25;transform:scale(0.6)} }
+        .react-flow__controls-button { background:${t.controlsBg}!important; border-color:${t.controlsBorder}!important; }
+        .react-flow__controls-button svg { fill:${t.controlsColor}!important; }
+        .react-flow__controls-button:hover { background:${t.surface2}!important; }
       `}</style>
       <ReactFlowProvider>
-        <Flow dag={dag} jobs={jobs} />
+        <Flow dag={dag} jobs={jobs} theme={t} />
       </ReactFlowProvider>
     </>
   )

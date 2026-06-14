@@ -119,12 +119,12 @@ class MasterBatchEngine:
 
         try:
             if job_type == "CHILD_WORKFLOW":
-                await workflow.execute_child_workflow(
+                result = await workflow.execute_child_workflow(
                     NestedSubGroupWorkflow.run, payload,
                     id=f"child-workflow-{job_id}-{run_date_str}",
                 )
             else:
-                await workflow.execute_activity(
+                result = await workflow.execute_activity(
                     f"act_{job_type.lower()}_runner", payload,
                     task_queue=job["target_queue"],
                     start_to_close_timeout=timedelta(hours=4),
@@ -134,14 +134,14 @@ class MasterBatchEngine:
 
             await workflow.execute_activity(
                 "update_job_status",
-                {"job_id": job_id, "run_date": run_date_str, "status": "SUCCESS", "err": None},
+                {"job_id": job_id, "run_date": run_date_str, "status": "SUCCESS", "err": None, "output": str(result) if result is not None else None},
                 start_to_close_timeout=timedelta(seconds=15),
                 task_queue="infra-core-queue",
             )
         except Exception as err:
             await workflow.execute_activity(
                 "update_job_status",
-                {"job_id": job_id, "run_date": run_date_str, "status": "FAILED", "err": str(err)},
+                {"job_id": job_id, "run_date": run_date_str, "status": "FAILED", "err": str(err), "output": None},
                 start_to_close_timeout=timedelta(seconds=15),
                 task_queue="infra-core-queue",
             )
