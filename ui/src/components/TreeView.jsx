@@ -152,7 +152,10 @@ function DetailPanel({ node, parentIds, nodeMap, statusMap, theme: t, isDark, is
             return (
               <div key={pid} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '3px 0', fontFamily: 'ui-monospace, monospace', fontSize: 11 }}>
                 {!isDef && <StatusDot c={st.bar} />}
-                <span style={{ color: isDef ? t.textPrimary : nameColor(status, isDark), fontWeight: 600, minWidth: 180 }}>{pid}</span>
+                <span style={{ display: 'inline-flex', alignItems: 'baseline', gap: 4, minWidth: 180 }}>
+                  <span style={{ fontFamily: 'ui-monospace,monospace', fontSize: 10, color: isDark ? '#556070' : '#8494a8' }}>({jobNum(pid)})</span>
+                  <span style={{ fontFamily: 'ui-monospace,monospace', fontWeight: 600, color: isDef ? t.textPrimary : nameColor(status, isDark) }}>{shortName(pid)}</span>
+                </span>
                 <span style={{ color: t.textSecondary, fontSize: 10 }}>{pNode?.job_type}</span>
                 <span style={{ display: 'inline-flex', alignItems: 'center', gap: 2, fontSize: 10 }}>
                   <span style={{ fontWeight: 700, color: QUEUE_COLOR[pNode?.target_queue] || t.textMuted, opacity: 0.8 }}>#</span>
@@ -286,11 +289,28 @@ export default function TreeView({ dag, jobs, theme: t, mode = 'execution' }) {
               </span>
             </div>
           )}
-          {pathBreadcrumb && (
-            <div style={{ fontSize: 9, color: t.textMuted, marginTop: 1, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-              {pathBreadcrumb}
-            </div>
-          )}
+          {pathBreadcrumb && (() => {
+            const tail    = pathBreadcrumb.slice(-2)
+            const clipped = pathBreadcrumb.length > 2
+            const text    = (clipped ? '… › ' : '') + tail.map(pid => `(${jobNum(pid)}) ${shortName(pid)}`).join(' › ')
+            return (
+              <div style={{
+                display: 'flex', alignItems: 'center', gap: 4, marginTop: 2,
+                overflow: 'hidden',
+              }}>
+                <svg width="9" height="9" viewBox="0 0 9 9" style={{ flexShrink: 0, color: t.textMuted, opacity: 0.6 }}>
+                  <polyline points="1,1 7,4.5 1,8" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round"/>
+                </svg>
+                <span style={{
+                  fontSize: 10, color: isDark ? '#5a6880' : '#7a8ba4',
+                  whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
+                  fontFamily: 'ui-monospace,monospace',
+                }}>
+                  {text}
+                </span>
+              </div>
+            )
+          })()}
         </div>
 
         {/* Type */}
@@ -356,7 +376,7 @@ export default function TreeView({ dag, jobs, theme: t, mode = 'execution' }) {
   // ── Flat search/filter mode renderer ─────────────────────────────────────
   function renderFlat() {
     return (filteredList || []).flatMap(({ id, pathIds }) => {
-      const breadcrumb = pathIds.length ? pathIds.map(shortName).join(' › ') : null
+      const breadcrumb = pathIds.length ? pathIds : null
       return buildDataRow({ id, depthPx: 0, pathBreadcrumb: breadcrumb, hasKids: false, isExpanded: false, isRef: false, rowKey: `flat-${id}` })
     })
   }

@@ -90,7 +90,7 @@ export default function App() {
   const [jobs, setJobs]         = useState([])
   const [live, setLive]         = useState(true)
   const [isDark, setIsDark]     = useState(false)
-  const [view, setView]         = useState('graph')
+  const [view, setView]         = useState('tree')
   const [mode, setMode]         = useState('execution')   // 'definition' | 'execution'
 
   const t            = isDark ? DARK : LIGHT
