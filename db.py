@@ -36,12 +36,6 @@ def init_and_seed_sqlite():
     if "retry_policy" not in columns:
         cursor.execute("ALTER TABLE job_definitions ADD COLUMN retry_policy TEXT NOT NULL DEFAULT '{}';")
 
-    cursor.execute("PRAGMA table_info(daily_job_runs);")
-    run_cols = {row[1] for row in cursor.fetchall()}
-    if "output" not in run_cols:
-        cursor.execute("ALTER TABLE daily_job_runs ADD COLUMN output TEXT;")
-        print("Migrated daily_job_runs: added output column.")
-
     cursor.execute("""
     CREATE TABLE IF NOT EXISTS job_dependencies (
         job_id TEXT,
@@ -61,16 +55,47 @@ def init_and_seed_sqlite():
 
     cursor.execute("""
     CREATE TABLE IF NOT EXISTS daily_job_runs (
-        run_date TEXT NOT NULL,
-        job_id TEXT,
-        status TEXT NOT NULL DEFAULT 'PENDING',
-        started_at TEXT,
-        completed_at TEXT,
+        id            INTEGER PRIMARY KEY AUTOINCREMENT,
+        run_date      TEXT NOT NULL,
+        job_id        TEXT,
+        status        TEXT NOT NULL DEFAULT 'PENDING',
+        started_at    TEXT,
+        completed_at  TEXT,
         error_message TEXT,
-        PRIMARY KEY (run_date, job_id),
+        output        TEXT,
+        UNIQUE (run_date, job_id),
         FOREIGN KEY (job_id) REFERENCES job_definitions(job_id) ON DELETE CASCADE
     );
     """)
+
+    # Migration: recreate table if id column is missing (old schema had composite PK)
+    cursor.execute("PRAGMA table_info(daily_job_runs);")
+    run_cols = {row[1] for row in cursor.fetchall()}
+    if "id" not in run_cols:
+        print("Migrating daily_job_runs: adding id (AUTOINCREMENT) …")
+        # Copy only columns that exist in the old table
+        existing = [c for c in ["run_date", "job_id", "status", "started_at", "completed_at", "error_message", "output"] if c in run_cols]
+        col_csv  = ", ".join(existing)
+        cursor.execute("""
+        CREATE TABLE daily_job_runs_new (
+            id            INTEGER PRIMARY KEY AUTOINCREMENT,
+            run_date      TEXT NOT NULL,
+            job_id        TEXT,
+            status        TEXT NOT NULL DEFAULT 'PENDING',
+            started_at    TEXT,
+            completed_at  TEXT,
+            error_message TEXT,
+            output        TEXT,
+            UNIQUE (run_date, job_id),
+            FOREIGN KEY (job_id) REFERENCES job_definitions(job_id) ON DELETE CASCADE
+        )
+        """)
+        cursor.execute(f"INSERT INTO daily_job_runs_new ({col_csv}) SELECT {col_csv} FROM daily_job_runs")
+        migrated = cursor.rowcount
+        cursor.execute("DROP TABLE daily_job_runs")
+        cursor.execute("ALTER TABLE daily_job_runs_new RENAME TO daily_job_runs")
+        print(f"Migration done: {migrated} rows preserved, id column added.")
+
     cursor.execute("CREATE INDEX IF NOT EXISTS idx_daily_runs ON daily_job_runs (run_date, status);")
 
     def rp(max_attempts, initial_seconds=1, coefficient=2.0, max_seconds=60):

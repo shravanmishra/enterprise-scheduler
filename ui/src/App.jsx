@@ -34,7 +34,27 @@ const GraphIcon = () => (
   </svg>
 )
 
-// Segmented button group
+function ModeTab({ mode, onChange, theme: t }) {
+  return (
+    <div style={{ display: 'flex', background: t.surface2, border: `1px solid ${t.border}`, borderRadius: 6, padding: 2, gap: 2 }}>
+      {[['definition', 'Definition'], ['execution', 'Execution']].map(([key, label]) => {
+        const active = mode === key
+        return (
+          <button key={key} onClick={() => onChange(key)} style={{
+            padding: '4px 14px', fontSize: 12, fontWeight: active ? 700 : 500,
+            border: 'none', cursor: 'pointer', borderRadius: 4,
+            background: active ? t.accent : 'transparent',
+            color: active ? '#fff' : t.textSecondary,
+            transition: 'background 0.15s, color 0.15s',
+          }}>
+            {label}
+          </button>
+        )
+      })}
+    </div>
+  )
+}
+
 function ViewToggle({ view, onChange, theme: t }) {
   const options = [
     { key: 'tree',  label: 'Tree',  Icon: TreeIcon  },
@@ -69,10 +89,13 @@ export default function App() {
   const [dag, setDag]           = useState({ nodes: [], edges: [] })
   const [jobs, setJobs]         = useState([])
   const [live, setLive]         = useState(true)
-  const [isDark, setIsDark]     = useState(true)
-  const [view, setView]         = useState('graph')   // 'graph' | 'tree'
+  const [isDark, setIsDark]     = useState(false)
+  const [view, setView]         = useState('graph')
+  const [mode, setMode]         = useState('execution')   // 'definition' | 'execution'
 
-  const t = isDark ? DARK : LIGHT
+  const t            = isDark ? DARK : LIGHT
+  const isDef        = mode === 'definition'
+  const displayJobs  = isDef ? [] : jobs
 
   useEffect(() => { document.body.style.background = t.bg }, [t.bg])
 
@@ -88,20 +111,20 @@ export default function App() {
   }, [])
 
   useEffect(() => {
-    if (!selected) return
+    if (!selected || isDef) return
     const fetch = () => axios.get(`${API}/api/status/${selected}`).then(r => setJobs(r.data)).catch(() => {})
     fetch()
     if (!live) return
     const id = setInterval(fetch, 3000)
     return () => clearInterval(id)
-  }, [selected, live])
+  }, [selected, live, isDef])
 
   const counts = ['SUCCESS', 'RUNNING', 'FAILED', 'PENDING'].reduce((acc, s) => {
     acc[s] = jobs.filter(j => j.status === s).length
     return acc
   }, {})
 
-  function Badge({ bgKey, fgKey, bg, fg, children }) {
+  function Badge({ bg, fg, children }) {
     return (
       <span style={{ fontSize: 11, background: bg, color: fg, padding: '2px 8px', borderRadius: 99, fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: 4 }}>
         {children}
@@ -118,46 +141,52 @@ export default function App() {
       {/* ── Header ── */}
       <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '9px 18px', background: t.surface, borderBottom: `1px solid ${t.border}`, flexShrink: 0, flexWrap: 'wrap' }}>
 
-        <span style={{ fontSize: 15, fontWeight: 700, color: t.accent, letterSpacing: '-0.3px' }}>
+        <span style={{ fontSize: 15, fontWeight: 700, color: t.accent, letterSpacing: '-0.3px', marginRight: 4 }}>
           Enterprise Scheduler
         </span>
 
-        {/* Live pulse */}
-        <Badge bg={liveBg} fg={liveFg}>
-          <span style={{ width: 6, height: 6, borderRadius: '50%', background: live ? '#22c55e' : t.textMuted }} />
-          {live ? 'Live' : 'Paused'}
-        </Badge>
+        {/* Mode toggle */}
+        <ModeTab mode={mode} onChange={setMode} theme={t} />
 
-        {/* Status counts */}
-        {Object.entries(counts).map(([st, n]) => {
-          const [bg, fg] = t.badge[st] || [t.surface2, t.textSecondary]
-          return <Badge key={st} bg={bg} fg={fg}>{st} {n}</Badge>
-        })}
+        {/* Execution-only: live badge + status counts */}
+        {!isDef && (
+          <>
+            <Badge bg={liveBg} fg={liveFg}>
+              <span style={{ width: 6, height: 6, borderRadius: '50%', background: live ? '#22c55e' : t.textMuted }} />
+              {live ? 'Live' : 'Paused'}
+            </Badge>
+            {Object.entries(counts).map(([st, n]) => {
+              const [bg, fg] = t.badge[st] || [t.surface2, t.textSecondary]
+              return <Badge key={st} bg={bg} fg={fg}>{st} {n}</Badge>
+            })}
+          </>
+        )}
 
-        {/* ── right side controls ── */}
+        {/* Right side controls */}
         <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 8 }}>
 
-          {/* View toggle */}
           <ViewToggle view={view} onChange={setView} theme={t} />
 
-          {/* Run date */}
-          <select
-            style={{ background: t.surface2, color: t.textPrimary, border: `1px solid ${t.border}`, borderRadius: 6, padding: '5px 10px', fontSize: 12, cursor: 'pointer', outline: 'none' }}
-            value={selected || ''}
-            onChange={e => setSelected(e.target.value)}
-          >
-            {runDates.map(d => <option key={d} value={d}>{d}</option>)}
-          </select>
+          {/* Execution-only controls */}
+          {!isDef && (
+            <>
+              <select
+                style={{ background: t.surface2, color: t.textPrimary, border: `1px solid ${t.border}`, borderRadius: 6, padding: '5px 10px', fontSize: 12, cursor: 'pointer', outline: 'none' }}
+                value={selected || ''}
+                onChange={e => setSelected(e.target.value)}
+              >
+                {runDates.map(d => <option key={d} value={d}>{d}</option>)}
+              </select>
 
-          {/* Pause/Resume */}
-          <button
-            style={{ background: t.surface2, color: t.textSecondary, border: `1px solid ${t.border}`, borderRadius: 6, padding: '5px 12px', fontSize: 12, cursor: 'pointer', fontWeight: 600 }}
-            onClick={() => setLive(l => !l)}
-          >
-            {live ? 'Pause' : 'Resume'}
-          </button>
+              <button
+                style={{ background: t.surface2, color: t.textSecondary, border: `1px solid ${t.border}`, borderRadius: 6, padding: '5px 12px', fontSize: 12, cursor: 'pointer', fontWeight: 600 }}
+                onClick={() => setLive(l => !l)}
+              >
+                {live ? 'Pause' : 'Resume'}
+              </button>
+            </>
+          )}
 
-          {/* Theme toggle */}
           <button
             onClick={() => setIsDark(d => !d)}
             title={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
@@ -172,21 +201,37 @@ export default function App() {
       {/* ── Body ── */}
       <div style={{ display: 'flex', flex: 1, overflow: 'hidden' }}>
 
-        {/* Main pane — DAG graph or Tree view */}
-        <div style={{ flex: 1, position: 'relative', overflow: 'hidden', borderRight: `1px solid ${t.border}` }}>
-          {view === 'graph'
-            ? <DagGraph dag={dag} jobs={jobs} theme={t} />
-            : <TreeView  dag={dag} jobs={jobs} theme={t} />
-          }
+        {/* Main pane */}
+        <div style={{ flex: 1, position: 'relative', overflow: 'hidden', borderRight: isDef ? 'none' : `1px solid ${t.border}` }}>
+          {/* Execution mode with no run dates: show placeholder instead of PENDING tree */}
+          {!isDef && !selected ? (
+            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', height: '100%', gap: 12 }}>
+              <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke={t.textMuted} strokeWidth="1.4" strokeLinecap="round">
+                <circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/>
+              </svg>
+              <div style={{ fontSize: 14, fontWeight: 600, color: t.textSecondary }}>No execution data</div>
+              <div style={{ fontSize: 12, color: t.textMuted, textAlign: 'center', maxWidth: 320, lineHeight: 1.7 }}>
+                No batch runs found in the database.<br/>
+                Start the scheduler to see execution data,<br/>
+                or switch to <strong style={{ color: t.accent }}>Definition</strong> view to browse the job DAG.
+              </div>
+            </div>
+          ) : (
+            view === 'graph'
+              ? <DagGraph dag={dag} jobs={displayJobs} theme={t} mode={mode} />
+              : <TreeView  dag={dag} jobs={displayJobs} theme={t} mode={mode} />
+          )}
         </div>
 
-        {/* Job table pane */}
-        <div style={{ width: 560, overflowY: 'auto', padding: 16, background: t.surface, flexShrink: 0 }}>
-          <div style={{ fontSize: 11, fontWeight: 600, color: t.textMuted, textTransform: 'uppercase', letterSpacing: 1, marginBottom: 12 }}>
-            Job Runs — {selected}
+        {/* Job runs table — execution mode only */}
+        {!isDef && (
+          <div style={{ width: 560, overflowY: 'auto', padding: 16, background: t.surface, flexShrink: 0 }}>
+            <div style={{ fontSize: 11, fontWeight: 600, color: t.textMuted, textTransform: 'uppercase', letterSpacing: 1, marginBottom: 12 }}>
+              {selected ? `Job Runs — ${selected}` : 'Job Runs'}
+            </div>
+            <JobTable jobs={jobs} theme={t} />
           </div>
-          <JobTable jobs={jobs} theme={t} />
-        </div>
+        )}
       </div>
     </div>
   )

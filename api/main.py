@@ -39,15 +39,23 @@ def list_run_dates():
 def get_dag():
     conn = get_conn()
     cursor = conn.cursor()
-    cursor.execute("SELECT job_id, job_type, target_queue, retry_policy FROM job_definitions;")
+    cursor.execute(
+        "SELECT job_id, job_type, target_queue, retry_policy, payload, schedule_time, use_calendar_validation "
+        "FROM job_definitions;"
+    )
     nodes = []
     for row in cursor.fetchall():
-        rp = json.loads(row["retry_policy"]) if row["retry_policy"] else {}
+        rp      = json.loads(row["retry_policy"]) if row["retry_policy"] else {}
+        payload = json.loads(row["payload"])       if row["payload"]       else {}
         nodes.append({
             "id": row["job_id"],
             "job_type": row["job_type"],
             "target_queue": row["target_queue"],
             "max_attempts": rp.get("max_attempts", 3),
+            "retry_policy": rp,
+            "payload": payload,
+            "schedule_time": row["schedule_time"],
+            "use_calendar_validation": bool(row["use_calendar_validation"]),
         })
 
     cursor.execute("SELECT job_id, depends_on_job_id FROM job_dependencies;")
@@ -63,7 +71,7 @@ def get_status(run_date: str):
     cursor = conn.cursor()
     cursor.execute(
         """
-        SELECT djr.job_id, djr.status, djr.started_at, djr.completed_at, djr.error_message, djr.output,
+        SELECT djr.id, djr.job_id, djr.status, djr.started_at, djr.completed_at, djr.error_message, djr.output,
                jd.job_type, jd.target_queue, jd.retry_policy
         FROM daily_job_runs djr
         JOIN job_definitions jd ON djr.job_id = jd.job_id
@@ -76,6 +84,7 @@ def get_status(run_date: str):
     for row in cursor.fetchall():
         rp = json.loads(row["retry_policy"]) if row["retry_policy"] else {}
         jobs.append({
+            "execution_id": row["id"],
             "job_id": row["job_id"],
             "status": row["status"],
             "started_at": row["started_at"],

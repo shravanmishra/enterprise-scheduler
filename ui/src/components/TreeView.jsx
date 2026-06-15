@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { QUEUE_SHORT } from '../theme'
+import { QUEUE_COLOR, QUEUE_SHORT } from '../theme'
 
 // ── Icons ─────────────────────────────────────────────────────────────────────
 const TriRight = ({ c }) => <svg width="9" height="9" viewBox="0 0 9 9"><polygon points="2,1 8,4.5 2,8" fill={c} /></svg>
@@ -56,6 +56,7 @@ function elapsed(start, end) {
 }
 
 function shortName(id) { return id.replace(/^JOB_\d+_?/, '') }
+function jobNum(id)   { const m = id.match(/^JOB_(\d+)/); return m ? m[1] : id }
 
 function highlight(text, query) {
   if (!query) return <span>{text}</span>
@@ -83,29 +84,86 @@ function nameColor(status, isDark) {
 }
 
 // ── Grid ──────────────────────────────────────────────────────────────────────
-const GRID   = '26px 22px 230px 1fr 75px 88px 78px 58px'
+const GRID_EXEC = '26px 22px 1fr 80px 100px 78px 58px'   // statusDot|toggle|Job|Type|Queue|Status|Duration
+const GRID_DEF  = '22px 1fr 70px 90px 80px 50px'          // toggle|Name|Type|Agent|Schedule|Deps
 const INDENT = 16
 
-// ── Dep panel ─────────────────────────────────────────────────────────────────
-function DepPanel({ parentIds, nodeMap, statusMap, theme: t, isDark, indent = 48 }) {
+// ── Detail panel (Payload + Dependencies tabs) ────────────────────────────────
+function DetailPanel({ node, parentIds, nodeMap, statusMap, theme: t, isDark, isDef, indent = 48 }) {
+  const [tab, setTab] = useState(isDef ? 'payload' : 'deps')
   const verdict = { SUCCESS: '✓ satisfied', RUNNING: '⟳ in progress', FAILED: '✗ blocking', PENDING: '○ waiting', SKIPPED: '– skipped' }
+
+  const tabBtn = (key, label) => (
+    <button key={key} onClick={() => setTab(key)} style={{
+      padding: '3px 10px', fontSize: 11, fontWeight: tab === key ? 700 : 500,
+      cursor: 'pointer',
+      background: tab === key ? `${t.accent}22` : 'transparent',
+      color: tab === key ? t.accent : t.textSecondary,
+      border: `1px solid ${tab === key ? t.accent + '55' : t.border}`,
+      borderRadius: 4, transition: 'all 0.15s',
+    }}>{label}</button>
+  )
+
   return (
-    <div style={{ padding: `8px 12px 10px ${indent}px`, background: isDark ? '#111927' : '#f5f7fb', borderBottom: `1px solid ${t.border}` }}>
-      <div style={{ fontSize: 10, fontWeight: 700, color: t.textMuted, textTransform: 'uppercase', letterSpacing: 0.9, marginBottom: 6 }}>
-        {parentIds.length === 0 ? 'Root job — no upstream dependencies' : `Depends on ${parentIds.length} job${parentIds.length > 1 ? 's' : ''}`}
+    <div style={{ padding: `10px 12px 12px ${indent}px`, background: isDark ? '#0c1520' : '#f5f7fb', borderBottom: `1px solid ${t.border}` }}>
+
+      {/* Tabs + metadata chips */}
+      <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 10, flexWrap: 'wrap' }}>
+        {tabBtn('payload', 'Payload')}
+        {tabBtn('deps', `Dependencies (${parentIds.length})`)}
+
+        {node?.schedule_time && (
+          <span style={{ fontSize: 10, color: t.textMuted, marginLeft: 6 }}>⏰ {node.schedule_time}</span>
+        )}
+        {node?.use_calendar_validation && (
+          <span style={{ fontSize: 10, color: t.textMuted }}>📅 calendar-validated</span>
+        )}
+        {node?.retry_policy?.max_attempts != null && (
+          <span style={{ fontSize: 10, color: t.textMuted }}>↺ {node.retry_policy.max_attempts} attempts</span>
+        )}
       </div>
-      {parentIds.map(pid => {
-        const status = statusMap[pid]?.status || 'PENDING'
-        const st     = t.status[status] || t.status.PENDING
-        return (
-          <div key={pid} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '3px 0', fontFamily: 'ui-monospace, monospace', fontSize: 11 }}>
-            <StatusDot c={st.bar} />
-            <span style={{ color: nameColor(status, isDark), fontWeight: 600, minWidth: 190 }}>{pid}</span>
-            <span style={{ color: t.textMuted, fontSize: 10 }}>{nodeMap[pid]?.job_type}</span>
-            <span style={{ color: st.text, fontSize: 10, fontWeight: 600 }}>{verdict[status] || status}</span>
+
+      {/* Payload tab */}
+      {tab === 'payload' && (
+        <pre style={{
+          margin: 0, padding: '8px 12px',
+          background: isDark ? '#060c16' : '#1e2535',
+          color: '#9dd0be',
+          fontFamily: 'ui-monospace, monospace', fontSize: 11,
+          borderRadius: 5, overflowX: 'auto', whiteSpace: 'pre',
+          maxHeight: 200, overflowY: 'auto',
+          border: `1px solid ${isDark ? '#1b2535' : '#2a3040'}`,
+          lineHeight: 1.65,
+        }}>
+          {JSON.stringify(node?.payload ?? {}, null, 2)}
+        </pre>
+      )}
+
+      {/* Dependencies tab */}
+      {tab === 'deps' && (
+        <>
+          <div style={{ fontSize: 10, fontWeight: 700, color: t.textMuted, textTransform: 'uppercase', letterSpacing: 0.9, marginBottom: 6 }}>
+            {parentIds.length === 0 ? 'Root job — no upstream dependencies' : `Depends on ${parentIds.length} job${parentIds.length > 1 ? 's' : ''}`}
           </div>
-        )
-      })}
+          {parentIds.map(pid => {
+            const status = statusMap[pid]?.status || 'PENDING'
+            const st     = t.status[status] || t.status.PENDING
+            const pNode  = nodeMap[pid]
+            return (
+              <div key={pid} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '3px 0', fontFamily: 'ui-monospace, monospace', fontSize: 11 }}>
+                {!isDef && <StatusDot c={st.bar} />}
+                <span style={{ color: isDef ? t.textPrimary : nameColor(status, isDark), fontWeight: 600, minWidth: 180 }}>{pid}</span>
+                <span style={{ color: t.textSecondary, fontSize: 10 }}>{pNode?.job_type}</span>
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 2, fontSize: 10 }}>
+                  <span style={{ fontWeight: 700, color: QUEUE_COLOR[pNode?.target_queue] || t.textMuted, opacity: 0.8 }}>#</span>
+                  <span style={{ color: t.textSecondary }}>{QUEUE_SHORT[pNode?.target_queue] || pNode?.target_queue?.replace('-queue', '')}</span>
+                </span>
+                {!isDef && <span style={{ color: st.text, fontSize: 10, fontWeight: 600, marginLeft: 4 }}>{verdict[status] || status}</span>}
+              </div>
+            )
+          })}
+        </>
+      )}
     </div>
   )
 }
@@ -113,38 +171,44 @@ function DepPanel({ parentIds, nodeMap, statusMap, theme: t, isDark, indent = 48
 // ── Main component ────────────────────────────────────────────────────────────
 const ALL_STATUSES = ['SUCCESS', 'RUNNING', 'FAILED', 'PENDING', 'SKIPPED']
 
-export default function TreeView({ dag, jobs, theme: t }) {
-  const [expanded,     setExpanded]     = useState(new Set())
+export default function TreeView({ dag, jobs, theme: t, mode = 'execution' }) {
+  const [expanded,     setExpanded]     = useState({})
   const [selected,     setSelected]     = useState(null)
   const [search,       setSearch]       = useState('')
-  const [statusFilter, setStatusFilter] = useState(new Set())  // empty = all
+  const [statusFilter, setStatusFilter] = useState(new Set())
+  const [typeFilter,   setTypeFilter]   = useState(new Set())
 
   const isDark = t.name === 'dark'
+  const isDef  = mode === 'definition'
+  const GRID   = isDef ? GRID_DEF : GRID_EXEC
   const { children, parents, nodeMap, roots } = useMemo(() => buildStructure(dag.nodes, dag.edges), [dag])
   const statusMap  = useMemo(() => Object.fromEntries(jobs.map(j => [j.job_id, j])), [jobs])
   const flatList   = useMemo(() => buildFlatList(roots, children, nodeMap), [roots, children, nodeMap])
 
   // Active when any filter/search is set
   const q           = search.trim().toLowerCase()
-  const isFiltering = q || statusFilter.size > 0
+  const isFiltering = q || statusFilter.size > 0 || typeFilter.size > 0
 
   // Filtered flat results
   const filteredList = useMemo(() => {
     if (!isFiltering) return null
     return flatList.filter(({ id }) => {
       const status    = statusMap[id]?.status || 'PENDING'
+      const jobType   = nodeMap[id]?.job_type || ''
       const matchSt   = statusFilter.size === 0 || statusFilter.has(status)
+      const matchType = typeFilter.size === 0   || typeFilter.has(jobType)
       const matchText = !q || id.toLowerCase().includes(q) || shortName(id).toLowerCase().includes(q)
-      return matchSt && matchText
+      return matchSt && matchType && matchText
     })
-  }, [flatList, q, statusFilter, statusMap, isFiltering])
+  }, [flatList, q, statusFilter, typeFilter, statusMap, nodeMap, isFiltering])
 
-  function toggleExpand(id, e) { e.stopPropagation(); setExpanded(p => { const n = new Set(p); n.has(id) ? n.delete(id) : n.add(id); return n }) }
+  function toggleExpand(id, e)  { e.stopPropagation(); setExpanded(p => ({ ...p, [id]: !p[id] })) }
   function selectRow(key)       { setSelected(s => s === key ? null : key) }
   function toggleStatus(s)      { setStatusFilter(p => { const n = new Set(p); n.has(s) ? n.delete(s) : n.add(s); return n }) }
-  function expandAll()          { setExpanded(new Set(Object.keys(children).filter(id => children[id].length > 0))) }
-  function collapseAll()        { setExpanded(new Set()); setSelected(null) }
-  function clearFilters()       { setSearch(''); setStatusFilter(new Set()); setSelected(null) }
+  function toggleType(type)     { setTypeFilter(p =>   { const n = new Set(p); n.has(type) ? n.delete(type) : n.add(type); return n }) }
+  function expandAll()          { setExpanded(Object.fromEntries(Object.keys(children).filter(id => children[id].length > 0).map(id => [id, true]))) }
+  function collapseAll()        { setExpanded({}); setSelected(null) }
+  function clearFilters()       { setSearch(''); setStatusFilter(new Set()); setTypeFilter(new Set()); setSelected(null) }
 
   // ── Shared row builder ─────────────────────────────────────────────────────
   function buildDataRow({ id, depthPx = 0, pathBreadcrumb = null, hasKids = false, isExpanded = false, isRef = false, rowKey }) {
@@ -155,29 +219,42 @@ export default function TreeView({ dag, jobs, theme: t }) {
     const dur      = job ? elapsed(job.started_at, job.completed_at) : '—'
     const sname    = shortName(id)
     const isSel    = selected === rowKey
-    const bg       = isSel ? (isDark ? '#1a2a40' : '#dce8ff') : rowBg(status, isDark)
     const pIds     = parents[id] || []
+    const depCount = pIds.length
+
+    // In definition mode: no status-based coloring
+    const bg = isSel
+      ? (isDark ? '#1a2a40' : '#dce8ff')
+      : isDef ? 'transparent' : rowBg(status, isDark)
+
+    const nameCol = isDef
+      ? (isDark ? '#c8d8f0' : t.textPrimary)
+      : nameColor(status, isDark)
+
+    const leftBorder = isSel ? t.accent : (isDef ? t.border : st.bar)
 
     const rows = []
 
     rows.push(
       <div
         key={rowKey}
-        onClick={() => !isRef && selectRow(rowKey)}
+        onClick={() => selectRow(rowKey)}
         style={{
           display: 'grid', gridTemplateColumns: GRID,
           alignItems: 'center', minHeight: 30,
           background: bg,
           borderBottom: `1px solid ${isDark ? '#1b2535' : '#e4e8f0'}`,
-          borderLeft: `3px solid ${isSel ? t.accent : st.bar}`,
+          borderLeft: `3px solid ${leftBorder}`,
           cursor: isRef ? 'default' : 'pointer',
           transition: 'background 0.1s',
         }}
       >
-        {/* Status dot */}
-        <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center' }}>
-          {!isRef && <StatusDot c={st.bar} pulse={status === 'RUNNING'} />}
-        </div>
+        {/* Status dot — execution mode only */}
+        {!isDef && (
+          <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center' }}>
+            {!isRef && <StatusDot c={st.bar} pulse={status === 'RUNNING'} />}
+          </div>
+        )}
 
         {/* Expand toggle */}
         <div
@@ -190,11 +267,25 @@ export default function TreeView({ dag, jobs, theme: t }) {
           )}
         </div>
 
-        {/* Job ID (with indent in tree mode, or breadcrumb in search mode) */}
-        <div style={{ paddingLeft: depthPx, paddingRight: 6, overflow: 'hidden' }}>
-          <div style={{ fontFamily: 'ui-monospace, monospace', fontSize: 11, color: isDark ? '#9daabf' : '#4a5878', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-            {highlight(id, search)}
-          </div>
+        {/* JOB — combined (num) name column */}
+        <div style={{ paddingLeft: depthPx, paddingRight: 8, overflow: 'hidden' }}>
+          {isRef ? (
+            <span style={{ fontSize: 11, color: t.textMuted, fontStyle: 'italic' }}>referenced above</span>
+          ) : (
+            <div style={{ display: 'flex', alignItems: 'baseline', gap: 5, overflow: 'hidden', minWidth: 0 }}>
+              {!isDef && (
+                <span style={{ fontFamily: 'ui-monospace, monospace', fontSize: 10, color: isDark ? '#556070' : '#8494a8', flexShrink: 0 }}>
+                  ({jobNum(id)})
+                </span>
+              )}
+              <span style={{ fontSize: 12, fontWeight: 700, color: nameCol, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                {highlight(sname, search)}
+                {hasKids && !isExpanded && (
+                  <span style={{ fontSize: 10, fontWeight: 400, color: t.textMuted, marginLeft: 4 }}>+{children[id]?.length}</span>
+                )}
+              </span>
+            </div>
+          )}
           {pathBreadcrumb && (
             <div style={{ fontSize: 9, color: t.textMuted, marginTop: 1, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
               {pathBreadcrumb}
@@ -202,44 +293,41 @@ export default function TreeView({ dag, jobs, theme: t }) {
           )}
         </div>
 
-        {/* Short name */}
-        <div style={{ paddingRight: 8, overflow: 'hidden' }}>
-          {isRef ? (
-            <span style={{ fontSize: 11, color: t.textMuted, fontStyle: 'italic' }}>referenced above</span>
-          ) : (
-            <span style={{ fontSize: 12, fontWeight: 600, color: nameColor(status, isDark), whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', display: 'block' }}>
-              {highlight(sname, search)}
-              {hasKids && !isExpanded && (
-                <span style={{ fontSize: 10, fontWeight: 400, color: t.textMuted, marginLeft: 5 }}>({children[id]?.length})</span>
-              )}
-            </span>
-          )}
-        </div>
-
         {/* Type */}
-        <div style={{ fontSize: 10, color: t.textMuted, paddingRight: 4, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+        <div style={{ fontSize: 10, fontWeight: 500, color: t.textSecondary, paddingRight: 4, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
           {!isRef && node?.job_type}
         </div>
 
         {/* Queue */}
-        <div style={{ fontSize: 10, color: t.textMuted, paddingRight: 4, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+        <div style={{ fontSize: 10, fontWeight: 500, color: t.textSecondary, paddingRight: 4, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
           {!isRef && (QUEUE_SHORT[node?.target_queue] || node?.target_queue)}
         </div>
 
-        {/* Status text */}
-        <div style={{ fontSize: 10, fontWeight: 700, color: st.text, paddingRight: 4 }}>
-          {!isRef && status}
-        </div>
-
-        {/* Duration */}
-        <div style={{ fontSize: 10, color: t.textMuted, paddingRight: 6, textAlign: 'right' }}>
-          {!isRef && status !== 'PENDING' && dur}
-        </div>
+        {/* Status text (execution) OR schedule + dep count (definition) */}
+        {isDef ? (
+          <>
+            <div style={{ fontSize: 10, color: t.textSecondary, paddingRight: 4, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+              {!isRef && (node?.schedule_time || '—')}
+            </div>
+            <div style={{ fontSize: 10, color: t.textMuted, paddingRight: 4 }}>
+              {!isRef && (depCount === 0 ? 'root' : depCount)}
+            </div>
+          </>
+        ) : (
+          <>
+            <div style={{ fontSize: 10, fontWeight: 700, color: st.text, paddingRight: 4 }}>
+              {!isRef && status}
+            </div>
+            <div style={{ fontSize: 10, color: t.textSecondary, paddingRight: 6, textAlign: 'right' }}>
+              {!isRef && status !== 'PENDING' && dur}
+            </div>
+          </>
+        )}
       </div>
     )
 
-    if (isSel && !isRef) {
-      rows.push(<DepPanel key={`dep-${rowKey}`} parentIds={pIds} nodeMap={nodeMap} statusMap={statusMap} theme={t} isDark={isDark} />)
+    if (isSel) {
+      rows.push(<DetailPanel key={`detail-${rowKey}`} node={nodeMap[id]} parentIds={pIds} nodeMap={nodeMap} statusMap={statusMap} theme={t} isDark={isDark} isDef={isDef} />)
     }
 
     return rows
@@ -252,7 +340,7 @@ export default function TreeView({ dag, jobs, theme: t }) {
     if (!isRef) visitedTree.add(id)
     const kids       = isRef ? [] : (children[id] || [])
     const hasKids    = kids.length > 0
-    const isExpanded = !isRef && expanded.has(id)
+    const isExpanded = !isRef && !!expanded[id]
     const rowKey     = `${id}@${depth}`
 
     const rows = buildDataRow({ id, depthPx: depth * INDENT, hasKids, isExpanded, isRef, rowKey })
@@ -330,53 +418,58 @@ export default function TreeView({ dag, jobs, theme: t }) {
             )}
 
             <div style={{ marginLeft: 'auto', display: 'flex', gap: 6 }}>
-              {!isFiltering && [['Expand all', expandAll], ['Collapse all', collapseAll]].map(([lbl, fn]) => (
-                <button key={lbl} onClick={fn} style={{ fontSize: 10, fontWeight: 600, cursor: 'pointer', background: t.surface2, color: t.textSecondary, border: `1px solid ${t.border}`, borderRadius: 4, padding: '3px 10px' }}>
+              {[['Expand all', expandAll, false], ['Collapse all', collapseAll, false]].map(([lbl, fn, disabled]) => (
+                <button key={lbl} onClick={fn} disabled={disabled} style={{ fontSize: 10, fontWeight: 600, cursor: 'pointer', background: t.surface2, color: t.textSecondary, border: `1px solid ${t.border}`, borderRadius: 4, padding: '3px 10px', opacity: disabled ? 0.4 : 1 }}>
                   {lbl}
                 </button>
               ))}
             </div>
           </div>
 
-          {/* Row 2: status filter chips */}
+          {/* Row 2: status filter chips (execution) / type filter (both) */}
           <div style={{ display: 'flex', alignItems: 'center', gap: 5, padding: '0 12px 8px', flexWrap: 'wrap' }}>
-            <span style={{ fontSize: 10, color: t.textMuted, fontWeight: 600, marginRight: 2 }}>Filter:</span>
-            {ALL_STATUSES.map(s => {
-              const st     = t.status[s]
-              const active = statusFilter.has(s)
-              const count  = jobs.filter(j => j.status === s).length
-              return (
-                <button
-                  key={s}
-                  onClick={() => { toggleStatus(s); setSelected(null) }}
-                  style={{
-                    display: 'inline-flex', alignItems: 'center', gap: 5,
-                    fontSize: 10, fontWeight: active ? 700 : 500,
-                    cursor: 'pointer',
-                    background: active ? `${st.bar}22` : t.surface2,
-                    color:      active ? st.text       : t.textSecondary,
-                    border:     `1px solid ${active ? st.bar + '60' : t.border}`,
-                    borderRadius: 99, padding: '3px 10px',
-                    transition: 'all 0.15s',
-                  }}
-                >
-                  <span style={{ width: 6, height: 6, borderRadius: '50%', background: active ? st.bar : t.textMuted, flexShrink: 0 }} />
-                  {s}
-                  <span style={{ color: active ? st.text : t.textMuted, fontWeight: 400 }}>{count}</span>
-                </button>
-              )
-            })}
+            {!isDef && (
+              <>
+                <span style={{ fontSize: 10, color: t.textMuted, fontWeight: 600, marginRight: 2 }}>Filter:</span>
+                {ALL_STATUSES.map(s => {
+                  const st     = t.status[s]
+                  const active = statusFilter.has(s)
+                  const count  = jobs.filter(j => j.status === s).length
+                  return (
+                    <button
+                      key={s}
+                      onClick={() => { toggleStatus(s); setSelected(null) }}
+                      style={{
+                        display: 'inline-flex', alignItems: 'center', gap: 5,
+                        fontSize: 10, fontWeight: active ? 700 : 500,
+                        cursor: 'pointer',
+                        background: active ? `${st.bar}22` : t.surface2,
+                        color:      active ? st.text       : t.textSecondary,
+                        border:     `1px solid ${active ? st.bar + '60' : t.border}`,
+                        borderRadius: 99, padding: '3px 10px',
+                        transition: 'all 0.15s',
+                      }}
+                    >
+                      <span style={{ width: 6, height: 6, borderRadius: '50%', background: active ? st.bar : t.textMuted, flexShrink: 0 }} />
+                      {s}
+                      <span style={{ color: active ? st.text : t.textMuted, fontWeight: 400 }}>{count}</span>
+                    </button>
+                  )
+                })}
+              </>
+            )}
 
-            {/* Type quick-filter */}
-            <div style={{ marginLeft: 8, display: 'flex', gap: 4, flexWrap: 'wrap' }}>
+            {/* Type multi-filter — always shown */}
+            <div style={{ marginLeft: isDef ? 0 : 8, display: 'flex', alignItems: 'center', gap: 4, flexWrap: 'wrap' }}>
+              {!isDef && <span style={{ fontSize: 10, color: t.textMuted, fontWeight: 600 }}>Type:</span>}
               {[...new Set(dag.nodes.map(n => n.job_type))].sort().map(type => {
-                const isActive = q === type.toLowerCase()
+                const isActive = typeFilter.has(type)
                 return (
                   <button
                     key={type}
-                    onClick={() => setSearch(s => s === type ? '' : type)}
+                    onClick={() => { toggleType(type); setSelected(null) }}
                     style={{
-                      fontSize: 10, cursor: 'pointer',
+                      fontSize: 10, fontWeight: isActive ? 700 : 500, cursor: 'pointer',
                       background: isActive ? `${t.accent}22` : t.surface2,
                       color: isActive ? t.accent : t.textMuted,
                       border: `1px solid ${isActive ? t.accent + '60' : t.border}`,
@@ -401,13 +494,19 @@ export default function TreeView({ dag, jobs, theme: t }) {
           borderLeft: '3px solid transparent',
           flexShrink: 0,
         }}>
+          {!isDef && <div />}
           <div />
-          <div />
-          {['Job ID', 'Name', 'Type', 'Queue', 'Status', 'Duration'].map((h, i) => (
-            <div key={h} style={{ fontSize: 10, fontWeight: 700, color: t.textMuted, textTransform: 'uppercase', letterSpacing: 0.8, padding: '0 4px', textAlign: i === 5 ? 'right' : 'left', paddingRight: i === 5 ? 6 : 4 }}>
-              {h}
-            </div>
-          ))}
+          {(isDef
+            ? ['Name', 'Type', 'Agent', 'Schedule', 'Deps']
+            : ['Job', 'Type', 'Queue', 'Status', 'Duration']
+          ).map((h, i) => {
+            const isLast = i === 4
+            return (
+              <div key={h} style={{ fontSize: 10, fontWeight: 700, color: t.textMuted, textTransform: 'uppercase', letterSpacing: 0.8, padding: '0 4px', textAlign: isLast && !isDef ? 'right' : 'left', paddingRight: isLast ? 6 : 4 }}>
+                {h}
+              </div>
+            )
+          })}
         </div>
 
         {/* ── Rows ─────────────────────────────────────────────────── */}

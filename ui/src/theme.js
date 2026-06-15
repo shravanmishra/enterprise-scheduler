@@ -2,7 +2,7 @@
 export const QUEUE_COLOR = {
   'infra-core-queue':        '#7c6fcd',  // muted violet
   'win-legacy-queue':        '#c2803a',  // muted amber
-  'linux-containers-queue':  '#3d9170',  // muted teal-green
+  'linux-containers-queue':  '#3d87b0',  // muted steel-blue
   'network-io-queue':        '#b06292',  // muted mauve
   'db-workers-queue':        '#a88b2c',  // muted gold
 }
