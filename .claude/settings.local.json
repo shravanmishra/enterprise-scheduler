@@ -38,7 +38,8 @@
       "Bash(sqlite3 /Users/shravanmishra/RnD/enterprise_scheduler/orchestrator.db \"INSERT OR REPLACE INTO business_calendar VALUES \\('2026-06-14', 1\\);\")",
       "Bash(/Users/shravanmishra/venv3.11/bin/python show_dag.py)",
       "Bash(sqlite3 /Users/shravanmishra/RnD/enterprise_scheduler/orchestrator.db \"DELETE FROM job_dependencies WHERE job_id NOT IN \\(SELECT job_id FROM job_definitions\\) OR depends_on_job_id NOT IN \\(SELECT job_id FROM job_definitions\\);\")",
-      "Bash(sqlite3 /Users/shravanmishra/RnD/enterprise_scheduler/orchestrator.db ' *)"
+      "Bash(sqlite3 /Users/shravanmishra/RnD/enterprise_scheduler/orchestrator.db ' *)",
+      "Bash(kill 25113)"
     ],
     "additionalDirectories": [
       "/Users/shravanmishra/RnD/enterprise_scheduler/enterprise_scheduler",
