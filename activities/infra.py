@@ -5,6 +5,7 @@ from temporalio import activity
 
 from config import DB_FILE
 from db_writer import enqueue
+from resolver import resolve_payload
 
 
 @activity.defn
@@ -40,7 +41,7 @@ async def get_runnable_jobs_snapshot(run_date_str: str) -> dict:
               JOIN daily_job_runs upstream ON dep.depends_on_job_id = upstream.job_id
               WHERE dep.job_id = djr.job_id
                 AND upstream.run_date = ?
-                AND upstream.status != 'SUCCESS'
+                AND upstream.status NOT IN ('SUCCESS', 'SKIPPED')
           );
         """,
         (run_date_str, run_date_str),
@@ -49,7 +50,7 @@ async def get_runnable_jobs_snapshot(run_date_str: str) -> dict:
     ready_jobs = []
     for row in cursor.fetchall():
         job = dict(row)
-        job["payload"]      = json.loads(job["payload"])
+        job["payload"]      = resolve_payload(json.loads(job["payload"]), run_date_str)
         job["retry_policy"] = json.loads(job["retry_policy"]) if job.get("retry_policy") else {}
         ready_jobs.append(job)
 

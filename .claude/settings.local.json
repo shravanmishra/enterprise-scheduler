@@ -39,7 +39,12 @@
       "Bash(/Users/shravanmishra/venv3.11/bin/python show_dag.py)",
       "Bash(sqlite3 /Users/shravanmishra/RnD/enterprise_scheduler/orchestrator.db \"DELETE FROM job_dependencies WHERE job_id NOT IN \\(SELECT job_id FROM job_definitions\\) OR depends_on_job_id NOT IN \\(SELECT job_id FROM job_definitions\\);\")",
       "Bash(sqlite3 /Users/shravanmishra/RnD/enterprise_scheduler/orchestrator.db ' *)",
-      "Bash(kill 25113)"
+      "Bash(kill 25113)",
+      "Bash(curl -s \"http://localhost:8000/api/variables/2026-06-15\")",
+      "Bash(python3 -m json.tool)",
+      "Bash(python3 seed_sample_runs.py 2026-06-15)",
+      "Bash(curl -s -X POST \"http://localhost:8000/api/force-start/2026-06-15/JOB_011_BUSINESS_DATE_BROADCAST\")",
+      "Bash(npm run *)"
     ],
     "additionalDirectories": [
       "/Users/shravanmishra/RnD/enterprise_scheduler/enterprise_scheduler",

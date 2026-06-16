@@ -84,14 +84,32 @@ function nameColor(status, isDark) {
 }
 
 // ── Grid ──────────────────────────────────────────────────────────────────────
-const GRID_EXEC = '26px 22px 1fr 80px 100px 78px 58px'   // statusDot|toggle|Job|Type|Queue|Status|Duration
+const GRID_EXEC = '26px 22px 1fr 72px 90px 50px 64px 64px 72px'  // statusDot|toggle|Job|Type|Queue|Est.Start|Act.Start|Act.End|Status
 const GRID_DEF  = '22px 1fr 70px 90px 80px 50px'          // toggle|Name|Type|Agent|Schedule|Deps
 const INDENT = 16
 
 // ── Detail panel (Payload + Dependencies tabs) ────────────────────────────────
-function DetailPanel({ node, parentIds, nodeMap, statusMap, theme: t, isDark, isDef, indent = 48 }) {
-  const [tab, setTab] = useState(isDef ? 'payload' : 'deps')
+function DetailPanel({ node, jobId, runDate, parentIds, nodeMap, statusMap, theme: t, isDark, isDef, indent = 48 }) {
+  const [tab,         setTab]         = useState(isDef ? 'payload' : 'deps')
+  const [forcing,     setForcing]     = useState(false)
+  const [forceResult, setForceResult] = useState(null)
   const verdict = { SUCCESS: '✓ satisfied', RUNNING: '⟳ in progress', FAILED: '✗ blocking', PENDING: '○ waiting', SKIPPED: '– skipped' }
+
+  const jobStatus = statusMap[jobId]?.status
+
+  async function handleForceStart() {
+    setForcing(true)
+    setForceResult(null)
+    try {
+      const res = await fetch(`http://localhost:8000/api/force-start/${runDate}/${jobId}`, { method: 'POST' })
+      const data = await res.json()
+      setForceResult(res.ok ? { ok: true, msg: `Reset to PENDING${data.deps_skipped ? ` · ${data.deps_skipped} dep(s) skipped` : ''}` } : { ok: false, msg: data.detail || 'Error' })
+    } catch (e) {
+      setForceResult({ ok: false, msg: String(e) })
+    } finally {
+      setForcing(false)
+    }
+  }
 
   const tabBtn = (key, label) => (
     <button key={key} onClick={() => setTab(key)} style={{
@@ -107,7 +125,7 @@ function DetailPanel({ node, parentIds, nodeMap, statusMap, theme: t, isDark, is
   return (
     <div style={{ padding: `10px 12px 12px ${indent}px`, background: isDark ? '#0c1520' : '#f5f7fb', borderBottom: `1px solid ${t.border}` }}>
 
-      {/* Tabs + metadata chips */}
+      {/* Tabs + metadata chips + Force Start */}
       <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 10, flexWrap: 'wrap' }}>
         {tabBtn('payload', 'Payload')}
         {tabBtn('deps', `Dependencies (${parentIds.length})`)}
@@ -121,7 +139,41 @@ function DetailPanel({ node, parentIds, nodeMap, statusMap, theme: t, isDark, is
         {node?.retry_policy?.max_attempts != null && (
           <span style={{ fontSize: 10, color: t.textMuted }}>↺ {node.retry_policy.max_attempts} attempts</span>
         )}
+
+        {/* Force Start — execution mode only, not for already-running jobs */}
+        {!isDef && runDate && jobStatus !== 'RUNNING' && (
+          <button
+            onClick={handleForceStart}
+            disabled={forcing}
+            style={{
+              marginLeft: 'auto', padding: '3px 10px', fontSize: 11, fontWeight: 600,
+              cursor: forcing ? 'not-allowed' : 'pointer', opacity: forcing ? 0.6 : 1,
+              background: isDark ? '#1a1f2e' : '#fff',
+              color: isDark ? '#f59e0b' : '#b45309',
+              border: `1px solid ${isDark ? '#f59e0b55' : '#f59e0b88'}`,
+              borderRadius: 4, transition: 'all 0.15s', display: 'flex', alignItems: 'center', gap: 5,
+            }}
+          >
+            <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round">
+              <polygon points="5,3 19,12 5,21"/>
+            </svg>
+            {forcing ? 'Starting…' : 'Force Start'}
+          </button>
+        )}
       </div>
+
+      {/* Force result feedback */}
+      {forceResult && (
+        <div style={{
+          fontSize: 10, padding: '4px 8px', borderRadius: 4, marginBottom: 8,
+          background: forceResult.ok ? (isDark ? '#0c2010' : '#f0fdf4') : (isDark ? '#1c0a0a' : '#fff5f5'),
+          color: forceResult.ok ? (isDark ? '#4ade80' : '#166534') : (isDark ? '#f87171' : '#991b1b'),
+          border: `1px solid ${forceResult.ok ? '#22c55e44' : '#ef444444'}`,
+        }}>
+          {forceResult.ok ? '✓' : '✗'} {forceResult.msg} — workflow will dispatch on next tick
+        </div>
+      )}
+
 
       {/* Payload tab */}
       {tab === 'payload' && (
@@ -174,7 +226,7 @@ function DetailPanel({ node, parentIds, nodeMap, statusMap, theme: t, isDark, is
 // ── Main component ────────────────────────────────────────────────────────────
 const ALL_STATUSES = ['SUCCESS', 'RUNNING', 'FAILED', 'PENDING', 'SKIPPED']
 
-export default function TreeView({ dag, jobs, theme: t, mode = 'execution' }) {
+export default function TreeView({ dag, jobs, theme: t, mode = 'execution', runDate = null }) {
   const [expanded,     setExpanded]     = useState({})
   const [selected,     setSelected]     = useState(null)
   const [search,       setSearch]       = useState('')
@@ -323,7 +375,7 @@ export default function TreeView({ dag, jobs, theme: t, mode = 'execution' }) {
           {!isRef && (QUEUE_SHORT[node?.target_queue] || node?.target_queue)}
         </div>
 
-        {/* Status text (execution) OR schedule + dep count (definition) */}
+        {/* Time columns (execution) OR Schedule + Deps (definition) */}
         {isDef ? (
           <>
             <div style={{ fontSize: 10, color: t.textSecondary, paddingRight: 4, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
@@ -333,21 +385,44 @@ export default function TreeView({ dag, jobs, theme: t, mode = 'execution' }) {
               {!isRef && (depCount === 0 ? 'root' : depCount)}
             </div>
           </>
-        ) : (
-          <>
-            <div style={{ fontSize: 10, fontWeight: 700, color: st.text, paddingRight: 4 }}>
-              {!isRef && status}
-            </div>
-            <div style={{ fontSize: 10, color: t.textSecondary, paddingRight: 6, textAlign: 'right' }}>
-              {!isRef && status !== 'PENDING' && dur}
-            </div>
-          </>
-        )}
+        ) : (() => {
+          const sched   = node?.schedule_time
+          const startTs = job?.started_at
+          const endTs   = job?.completed_at
+
+          const hms = ts => ts ? ts.replace('T', ' ').slice(11, 19) : '—'
+
+          // Est. Start: schedule_time from definition (amber if PENDING, muted otherwise)
+          const estColor = (!isRef && status === 'PENDING' && sched)
+            ? (isDark ? '#f59e0b' : '#b45309')
+            : t.textMuted
+
+          return (
+            <>
+              {/* Est. Start */}
+              <div style={{ fontSize: 10, fontFamily: 'ui-monospace,monospace', color: estColor, paddingRight: 4, whiteSpace: 'nowrap' }}>
+                {!isRef && (sched || '—')}
+              </div>
+              {/* Act. Start */}
+              <div style={{ fontSize: 10, fontFamily: 'ui-monospace,monospace', color: startTs ? t.textSecondary : t.textMuted, paddingRight: 4, whiteSpace: 'nowrap' }}>
+                {!isRef && hms(startTs)}
+              </div>
+              {/* Act. End */}
+              <div style={{ fontSize: 10, fontFamily: 'ui-monospace,monospace', color: endTs ? t.textSecondary : t.textMuted, paddingRight: 4, whiteSpace: 'nowrap' }}>
+                {!isRef && hms(endTs)}
+              </div>
+              {/* Status */}
+              <div style={{ fontSize: 10, fontWeight: 700, color: st.text, paddingRight: 6 }}>
+                {!isRef && status}
+              </div>
+            </>
+          )
+        })()}
       </div>
     )
 
     if (isSel) {
-      rows.push(<DetailPanel key={`detail-${rowKey}`} node={nodeMap[id]} parentIds={pIds} nodeMap={nodeMap} statusMap={statusMap} theme={t} isDark={isDark} isDef={isDef} />)
+      rows.push(<DetailPanel key={`detail-${rowKey}`} node={nodeMap[id]} jobId={id} runDate={runDate} parentIds={pIds} nodeMap={nodeMap} statusMap={statusMap} theme={t} isDark={isDark} isDef={isDef} />)
     }
 
     return rows
@@ -518,15 +593,12 @@ export default function TreeView({ dag, jobs, theme: t, mode = 'execution' }) {
           <div />
           {(isDef
             ? ['Name', 'Type', 'Agent', 'Schedule', 'Deps']
-            : ['Job', 'Type', 'Queue', 'Status', 'Duration']
-          ).map((h, i) => {
-            const isLast = i === 4
-            return (
-              <div key={h} style={{ fontSize: 10, fontWeight: 700, color: t.textMuted, textTransform: 'uppercase', letterSpacing: 0.8, padding: '0 4px', textAlign: isLast && !isDef ? 'right' : 'left', paddingRight: isLast ? 6 : 4 }}>
-                {h}
-              </div>
-            )
-          })}
+            : ['Job', 'Type', 'Queue', 'Est. Start', 'Act. Start', 'Act. End', 'Status']
+          ).map((h, i, arr) => (
+            <div key={h} style={{ fontSize: 10, fontWeight: 700, color: t.textMuted, textTransform: 'uppercase', letterSpacing: 0.8, padding: '0 4px', paddingRight: i === arr.length - 1 ? 6 : 4 }}>
+              {h}
+            </div>
+          ))}
         </div>
 
         {/* ── Rows ─────────────────────────────────────────────────── */}

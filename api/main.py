@@ -8,6 +8,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from config import DB_FILE
+from resolver import get_all_variables
 
 app = FastAPI(title="Enterprise Scheduler API")
 
@@ -99,6 +100,58 @@ def get_status(run_date: str):
     if not jobs:
         raise HTTPException(status_code=404, detail=f"No runs found for {run_date}")
     return jobs
+
+
+@app.post("/api/force-start/{run_date}/{job_id}")
+def force_start(run_date: str, job_id: str):
+    """
+    Reset a job to PENDING and mark any non-SUCCESS upstream deps as SKIPPED,
+    so the running workflow dispatches it on the next tick regardless of dep failures.
+    """
+    conn = get_conn()
+    cursor = conn.cursor()
+
+    # Verify job exists for this run_date
+    row = cursor.execute(
+        "SELECT status FROM daily_job_runs WHERE run_date=? AND job_id=?",
+        (run_date, job_id),
+    ).fetchone()
+    if not row:
+        conn.close()
+        raise HTTPException(status_code=404, detail=f"No run found for {job_id} on {run_date}")
+
+    # Mark any FAILED or PENDING upstream deps as SKIPPED so dep check passes
+    cursor.execute(
+        """
+        UPDATE daily_job_runs
+           SET status = 'SKIPPED', completed_at = datetime('now'), error_message = 'Skipped by force-start'
+         WHERE run_date = ?
+           AND job_id IN (SELECT depends_on_job_id FROM job_dependencies WHERE job_id = ?)
+           AND status IN ('FAILED', 'PENDING')
+        """,
+        (run_date, job_id),
+    )
+    skipped = cursor.rowcount
+
+    # Reset the job itself to PENDING
+    cursor.execute(
+        """
+        UPDATE daily_job_runs
+           SET status='PENDING', started_at=NULL, completed_at=NULL,
+               error_message=NULL, output=NULL
+         WHERE run_date=? AND job_id=?
+        """,
+        (run_date, job_id),
+    )
+    conn.commit()
+    conn.close()
+    return {"job_id": job_id, "run_date": run_date, "deps_skipped": skipped, "status": "PENDING"}
+
+
+@app.get("/api/variables/{run_date}")
+def list_variables(run_date: str):
+    """Return the full variable registry with resolved values for the given run_date."""
+    return get_all_variables(run_date)
 
 
 @app.get("/api/blockers/{run_date}")

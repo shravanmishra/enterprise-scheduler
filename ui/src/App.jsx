@@ -219,7 +219,7 @@ export default function App() {
           ) : (
             view === 'graph'
               ? <DagGraph dag={dag} jobs={displayJobs} theme={t} mode={mode} />
-              : <TreeView  dag={dag} jobs={displayJobs} theme={t} mode={mode} />
+              : <TreeView  dag={dag} jobs={displayJobs} theme={t} mode={mode} runDate={selected} />
           )}
         </div>
 

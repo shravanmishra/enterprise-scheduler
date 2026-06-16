@@ -75,7 +75,8 @@ class MasterBatchEngine:
         now = workflow.now()
 
         if job["schedule_time"]:
-            sched_time = datetime.strptime(job["schedule_time"], "%H:%M:%S").time()
+            fmt = "%H:%M:%S" if job["schedule_time"].count(":") == 2 else "%H:%M"
+            sched_time = datetime.strptime(job["schedule_time"], fmt).time()
             target_time = datetime.combine(now.date(), sched_time)
             if now.replace(tzinfo=None) < target_time:
                 return False

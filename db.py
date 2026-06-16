@@ -98,6 +98,70 @@ def init_and_seed_sqlite():
 
     cursor.execute("CREATE INDEX IF NOT EXISTS idx_daily_runs ON daily_job_runs (run_date, status);")
 
+    cursor.execute("""
+    CREATE TABLE IF NOT EXISTS template_variables (
+        name         TEXT PRIMARY KEY,
+        source_type  TEXT NOT NULL CHECK(source_type IN ('LITERAL', 'SQL', 'PYTHON')),
+        source       TEXT NOT NULL,
+        description  TEXT
+    );
+    """)
+
+    variables = [
+        # (name, source_type, source, description)
+        # Date arithmetic — all reference {run_date} which is always in context
+        ("t_minus_1",      "PYTHON",
+         "str((datetime.strptime(run_date, '%Y-%m-%d') - timedelta(days=1)).date())",
+         "Run date minus 1 calendar day"),
+        ("t_plus_1",       "PYTHON",
+         "str((datetime.strptime(run_date, '%Y-%m-%d') + timedelta(days=1)).date())",
+         "T+1 calendar day (next day)"),
+        ("t_plus_2",       "PYTHON",
+         "str((datetime.strptime(run_date, '%Y-%m-%d') + timedelta(days=2)).date())",
+         "T+2 standard equity settlement date"),
+        ("t_plus_3",       "PYTHON",
+         "str((datetime.strptime(run_date, '%Y-%m-%d') + timedelta(days=3)).date())",
+         "T+3 bond settlement date"),
+        # Formatted date parts — useful for file paths, partitioned table names, etc.
+        ("run_year",       "PYTHON",
+         "datetime.strptime(run_date, '%Y-%m-%d').strftime('%Y')",
+         "4-digit year (e.g. 2026)"),
+        ("run_month",      "PYTHON",
+         "datetime.strptime(run_date, '%Y-%m-%d').strftime('%m')",
+         "2-digit month (e.g. 06)"),
+        ("run_day",        "PYTHON",
+         "datetime.strptime(run_date, '%Y-%m-%d').strftime('%d')",
+         "2-digit day (e.g. 15)"),
+        ("run_yyyymm",     "PYTHON",
+         "datetime.strptime(run_date, '%Y-%m-%d').strftime('%Y%m')",
+         "Compact year+month (e.g. 202606) — for monthly partition keys"),
+        ("run_yyyymmdd",   "PYTHON",
+         "datetime.strptime(run_date, '%Y-%m-%d').strftime('%Y%m%d')",
+         "Compact date (e.g. 20260615) — for file name suffixes"),
+        # Market timestamps
+        ("eod_cutoff_ts",  "PYTHON",
+         "datetime.strptime(run_date, '%Y-%m-%d').strftime('%Y-%m-%dT16:00:00')",
+         "NYSE market close timestamp for run_date"),
+        ("sod_open_ts",    "PYTHON",
+         "datetime.strptime(run_date, '%Y-%m-%d').strftime('%Y-%m-%dT09:30:00')",
+         "NYSE market open timestamp for run_date"),
+        # DB-derived — previous successful run date from actual job history
+        ("prior_biz_date", "SQL",
+         "SELECT MAX(run_date) FROM daily_job_runs WHERE run_date < '{run_date}' AND status = 'SUCCESS'",
+         "Last date with a successful batch run (from job history)"),
+        # Composite literals — assembled from already-resolved variables
+        ("eod_file_suffix", "LITERAL",
+         "{run_yyyymmdd}_EOD",
+         "Standard EOD file suffix (e.g. 20260615_EOD)"),
+        ("monthly_report_key", "LITERAL",
+         "RPT_{run_yyyymm}",
+         "Monthly report partition key (e.g. RPT_202606)"),
+    ]
+    cursor.executemany(
+        "INSERT OR IGNORE INTO template_variables (name, source_type, source, description) VALUES (?, ?, ?, ?);",
+        variables,
+    )
+
     def rp(max_attempts, initial_seconds=1, coefficient=2.0, max_seconds=60):
         return json.dumps({
             "max_attempts": max_attempts,
